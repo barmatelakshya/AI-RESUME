@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+pdfplumber
+python-docx
+transformers
+torch
+python-multipart
+reportlab
+openai
+boto3

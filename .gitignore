@@ -1,0 +1,7 @@
+uploads/
+__pycache__/
+*.pyc
+.env
+venv/
+resume_improver.db
+api_keys.json
