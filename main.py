@@ -1,6 +1,7 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException, Body, Query, Request, Depends
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 import uuid
 from pathlib import Path
 import logging
@@ -34,6 +35,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Serve frontend static files
+app.mount("/static", StaticFiles(directory="frontend"), name="static")
 
 # Global exception handler
 @app.exception_handler(ResumeImproverException)
@@ -102,12 +106,15 @@ def revoke_api_key(api_key: str = Body(...), user: dict = Depends(get_api_key)):
 
 
 @app.post("/upload_resume")
-async def upload_resume(request: Request, file: UploadFile = File(...), user: dict = Depends(get_api_key)):
+async def upload_resume(request: Request, file: UploadFile = File(...), user: dict = Depends(get_optional_api_key)):
     """Upload resume and parse text."""
     # Check rate limit
     rate_headers = check_rate_limit(request, "upload")
     
-    logger.info(f"Upload by user: {user['email']}")
+    if user:
+        logger.info(f"Upload by user: {user.get('email')}")
+    else:
+        logger.info("Upload by anonymous user")
     
     try:
         # Read file content
@@ -174,12 +181,15 @@ async def upload_resume(request: Request, file: UploadFile = File(...), user: di
         raise ProcessingError(f"Failed to upload resume: {str(e)}")
 
 @app.post("/suggest_changes/{job_id}")
-def suggest_changes(request: Request, job_id: str, request_body: AnalyzeRequest = Body(default=AnalyzeRequest()), user: dict = Depends(get_api_key)):
+def suggest_changes(request: Request, job_id: str, request_body: AnalyzeRequest = Body(default=AnalyzeRequest()), user: dict = Depends(get_optional_api_key)):
     """Generate AI suggestions, apply improvements, and return diff with change log."""
     # Check rate limit
     rate_headers = check_rate_limit(request, "analyze")
     
-    logger.info(f"Analysis by user: {user['email']}")
+    if user:
+        logger.info(f"Analysis by user: {user.get('email')}")
+    else:
+        logger.info("Analysis by anonymous user")
     
     try:
         # Get job
@@ -246,12 +256,15 @@ def suggest_changes(request: Request, job_id: str, request_body: AnalyzeRequest 
         raise ProcessingError(f"Failed to analyze resume: {str(e)}")
 
 @app.get("/download/{job_id}/{format}")
-def download_resume(request: Request, job_id: str, format: str, template: ResumeTemplate = Query(ResumeTemplate.PROFESSIONAL), user: dict = Depends(get_api_key)):
+def download_resume(request: Request, job_id: str, format: str, template: ResumeTemplate = Query(ResumeTemplate.PROFESSIONAL), user: dict = Depends(get_optional_api_key)):
     """Download improved resume in specified format with template."""
     # Check rate limit
     rate_headers = check_rate_limit(request, "download")
     
-    logger.info(f"Download by user: {user['email']}")
+    if user:
+        logger.info(f"Download by user: {user.get('email')}")
+    else:
+        logger.info("Download by anonymous user")
     
     try:
         job = get_job(job_id)
@@ -339,31 +352,4 @@ def delete_job_endpoint(job_id: str):
 
 @app.get("/")
 def root():
-    return {
-        "message": "Resume Improver API",
-        "version": "1.0.0",
-        "authentication": "API key required (X-API-Key header)",
-        "endpoints": {
-            "auth": {
-                "register": "POST /auth/register",
-                "list_keys": "GET /auth/keys",
-                "revoke": "POST /auth/revoke"
-            },
-            "resume": {
-                "upload": "POST /upload_resume",
-                "improve": "POST /suggest_changes/{job_id}",
-                "download": "GET /download/{job_id}/{format}?template={professional|modern|minimal}",
-                "list": "GET /jobs",
-                "details": "GET /job/{job_id}",
-                "delete": "DELETE /job/{job_id}"
-            }
-        },
-        "templates": ["professional", "modern", "minimal", "basic"],
-        "rate_limits": {
-            "upload": "10 per hour",
-            "analyze": "20 per hour",
-            "download": "50 per hour",
-            "other": "100 per hour"
-        },
-        "docs": "/docs"
-    }
+    return FileResponse("frontend/index.html")

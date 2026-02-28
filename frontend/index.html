@@ -8,7 +8,7 @@
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { 
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: #ffffff;
             min-height: 100vh;
             padding: 40px 20px;
         }
@@ -31,6 +31,7 @@
             font-weight: 800;
             margin-bottom: 10px;
             letter-spacing: -1px;
+            font-family: 'Times New Roman', Times, serif;
         }
         .subtitle { 
             color: #666;
@@ -229,7 +230,7 @@
 <body>
     <div class="container">
         <div class="header">
-            <h1>🤖 AI RESUME</h1>
+            <h1>AI RESUME</h1>
             <p class="subtitle">Transform your resume with AI-powered intelligence</p>
         </div>
 
@@ -292,9 +293,8 @@
     </div>
 
     <script>
-        const API_URL = 'http://127.0.0.1:8000';
+        const API_URL = '';
         let currentJobId = null;
-        let apiKey = localStorage.getItem('apiKey');
 
         const uploadArea = document.getElementById('uploadArea');
         const fileInput = document.getElementById('fileInput');
@@ -303,95 +303,6 @@
         const analyzeBtn = document.getElementById('analyzeBtn');
         const loading = document.getElementById('loading');
         const results = document.getElementById('results');
-
-        // Check for API key on load
-        window.addEventListener('load', () => {
-            if (!apiKey) {
-                showApiKeyPrompt();
-            }
-        });
-
-        function showApiKeyPrompt() {
-            const prompt = document.createElement('div');
-            prompt.className = 'card';
-            prompt.style.background = '#e3f2fd';
-            prompt.innerHTML = `
-                <h2>🔑 API Key Required</h2>
-                <p>To use this service, you need an API key.</p>
-                <div style="margin: 20px 0;">
-                    <input type="text" id="nameInput" placeholder="Your Name" style="width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px;">
-                    <input type="email" id="emailInput" placeholder="Your Email" style="width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px;">
-                    <button onclick="registerApiKey()" style="margin-top: 10px;">Get API Key</button>
-                </div>
-                <p style="font-size: 14px; color: #666;">Already have a key? <a href="#" onclick="showApiKeyInput(); return false;">Enter it here</a></p>
-            `;
-            document.querySelector('.container').insertBefore(prompt, document.querySelector('.card'));
-        }
-
-        function showApiKeyInput() {
-            const input = prompt('Enter your API key:');
-            if (input) {
-                apiKey = input;
-                localStorage.setItem('apiKey', apiKey);
-                location.reload();
-            }
-        }
-
-        async function registerApiKey() {
-            const name = document.getElementById('nameInput').value;
-            const email = document.getElementById('emailInput').value;
-
-            if (!name || !email) {
-                alert('Please enter both name and email');
-                return;
-            }
-
-            try {
-                const response = await fetch(`${API_URL}/auth/register`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, email })
-                });
-
-                const data = await response.json();
-                
-                if (response.ok) {
-                    apiKey = data.api_key;
-                    localStorage.setItem('apiKey', apiKey);
-                    alert(`API Key generated!\n\nKey: ${apiKey}\n\nPlease save this key securely. You won't be able to see it again.`);
-                    location.reload();
-                } else {
-                    alert('Error: ' + (data.detail || 'Failed to register'));
-                }
-            } catch (error) {
-                alert('Network error: ' + error.message);
-            }
-        }
-
-        async function makeAuthenticatedRequest(url, options = {}) {
-            if (!apiKey) {
-                showError('API key missing. Please refresh and register.');
-                return null;
-            }
-
-            options.headers = options.headers || {};
-            options.headers['X-API-Key'] = apiKey;
-
-            const response = await fetch(url, options);
-            const data = await response.json();
-
-            if (response.status === 401) {
-                localStorage.removeItem('apiKey');
-                showError('Invalid API key. Please refresh and register again.');
-                return null;
-            }
-
-            if (!response.ok) {
-                throw new Error(data.error || data.detail || 'Request failed');
-            }
-
-            return data;
-        }
 
         // Drag and drop
         uploadArea.addEventListener('click', () => fileInput.click());
@@ -436,25 +347,31 @@
             formData.append('file', file);
 
             try {
-                const data = await makeAuthenticatedRequest(`${API_URL}/upload_resume`, {
+                const response = await fetch(`${API_URL}/upload_resume`, {
                     method: 'POST',
                     body: formData
                 });
 
-                if (data) {
-                    currentJobId = data.job_id;
-                    console.log('Upload successful, job_id:', currentJobId);
-                    
-                    // Show job description card
-                    jobDescCard.style.display = 'block';
-                    results.classList.remove('show');
-                    hideError();
-                    
-                    // Scroll to job description
-                    jobDescCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                if (!response.ok) {
+                    const data = await response.json();
+                    throw new Error(data.error || data.detail || data.message || 'Upload failed');
                 }
+
+                const data = await response.json();
+
+                currentJobId = data.job_id;
+                console.log('Upload successful, job_id:', currentJobId);
+                
+                // Show job description card
+                jobDescCard.style.display = 'block';
+                results.classList.remove('show');
+                hideError();
+                
+                // Scroll to job description
+                jobDescCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             } catch (error) {
-                showError(error.message);
+                console.error('Upload error:', error);
+                showError(error.message || 'Upload failed');
             } finally {
                 loading.style.display = 'none';
             }
@@ -471,15 +388,19 @@
             const jobDescription = document.getElementById('jobDescription').value;
 
             try {
-                const data = await makeAuthenticatedRequest(`${API_URL}/suggest_changes/${currentJobId}`, {
+                const response = await fetch(`${API_URL}/suggest_changes/${currentJobId}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ job_description: jobDescription || null })
                 });
 
-                if (data) {
-                    displayResults(data);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || data.detail || 'Analysis failed');
                 }
+
+                displayResults(data);
             } catch (error) {
                 showError(error.message);
             } finally {
